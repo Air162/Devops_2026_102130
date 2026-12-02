@@ -16,3 +16,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Environment files for Docker Compose
+.env_102130
+!.env_102130.example
