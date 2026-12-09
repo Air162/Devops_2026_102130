@@ -20,3 +20,7 @@ Thumbs.db
 # Environment files for Docker Compose
 .env_102130
 !.env_102130.example
+
+# Backup archives & local screenshots
+backups_102130/
+screenshots_102130/
