@@ -1,0 +1,107 @@
+name: VIMARU News Portal CI-CD 102130
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  ci-verify-102130:
+    name: CI - Kiem tra ma nguon & Compose (102130)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Kiem tra auth-service
+        working-directory: ./auth-service
+        run: |
+          npm install --omit=dev
+          node --check src/app.js
+
+      - name: Kiem tra backend
+        working-directory: ./backend
+        run: |
+          npm install --omit=dev
+          node --check src/app.js
+
+      - name: Build kiem thu frontend (Vite)
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Kiem tra cu phap docker-compose_102130.yml
+        run: |
+          cp .env_102130.example .env_102130
+          docker compose -f docker-compose_102130.yml --env-file .env_102130 config -q
+
+  cd-docker-build-push-102130:
+    name: CD - Build & Push Docker Images (102130)
+    runs-on: ubuntu-latest
+    needs: ci-verify-102130
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Chuan hoa ten chu so huu (chu thuong cho GHCR)
+        run: |
+          echo "OWNER_LOWER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Dang nhap GitHub Container Registry (GHCR)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build va Push auth-service
+        uses: docker/build-push-action@v6
+        with:
+          context: ./auth-service
+          file: ./auth-service/Dockerfile_102130
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-auth_102130:latest
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-auth_102130:${{ github.sha }}
+
+      - name: Build va Push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile_102130
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-backend_102130:latest
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-backend_102130:${{ github.sha }}
+
+      - name: Build va Push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile_102130
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          build-args: |
+            VITE_API_BASE_URL=http://localhost:4000/api
+            VITE_AUTH_BASE_URL=http://localhost:5000/api
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-frontend_102130:latest
+            ${{ env.REGISTRY }}/${{ env.OWNER_LOWER }}/vimaru-frontend_102130:${{ github.sha }}
